@@ -1,0 +1,62 @@
+name: RPM Imóveis PRO - APK e site
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - '**'
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: rpm-imoveis-deploy
+  cancel-in-progress: false
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: npm install
+      - run: npm install --no-save sharp
+      - name: Gerar ícones
+        run: |
+          mkdir -p assets
+          node -e "const s=require('sharp'); Promise.all([s('www/icon.svg').resize(1024,1024).png().toFile('assets/icon-only.png'),s('www/icon.svg').resize(192,192).png().toFile('www/icon-192.png'),s('www/icon.svg').resize(512,512).png().toFile('www/icon-512.png')]).catch(e=>{console.error(e);process.exit(1)})"
+      - run: npx cap add android
+      - run: npx capacitor-assets generate --android
+      - run: npx cap sync android
+      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk RPM-Imoveis-PRO.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RPM-Imoveis-PRO-APK
+          path: RPM-Imoveis-PRO.apk
+      - name: Publicar APK de teste
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release upload v1.0.0 RPM-Imoveis-PRO.apk --clobber
+          else
+            gh release create v1.0.0 RPM-Imoveis-PRO.apk --target "$GITHUB_SHA" --title "RPM Imóveis PRO 1.0" --notes "Versão de teste Android (debug). Faça backup antes de atualizar."
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: www
+  site:
+    needs: android
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
