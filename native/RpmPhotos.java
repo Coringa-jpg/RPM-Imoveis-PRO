@@ -1,5 +1,6 @@
 package br.com.rpm.imoveispro;
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.content.Intent;
 import android.content.ContentResolver;
 import android.content.SharedPreferences;
@@ -73,6 +74,38 @@ public class RpmPhotos extends Plugin {
                 }
                 JSObject out=new JSObject();out.put("written",written);out.put("folder",DocumentsContract.getDocumentId(folder));out.put("batch",DocumentsContract.getDocumentId(batch));call.resolve(out);
             }catch(Exception e){call.reject("Gravação incompleta ("+written+" fotos). Verifique a pasta: "+e.getMessage());}
+        }).start();
+    }
+    @PluginMethod public void authenticateDevice(PluginCall call) {
+        try {
+            KeyguardManager keyguard=(KeyguardManager)getContext().getSystemService(android.content.Context.KEYGUARD_SERVICE);
+            if(keyguard==null||!keyguard.isDeviceSecure()){call.reject("Configure o PIN, padrão ou senha de bloqueio do Android primeiro.");return;}
+            Intent intent=keyguard.createConfirmDeviceCredentialIntent("RPM Imóveis PRO","Confirme a proteção de tela do aparelho");
+            if(intent==null){call.reject("A autenticação do aparelho está indisponível.");return;}
+            startActivityForResult(call,intent,"authResult");
+        }catch(Exception e){call.reject("Não foi possível solicitar a autenticação do aparelho.");}
+    }
+    @ActivityCallback private void authResult(PluginCall call, ActivityResult result){
+        if(call==null)return;
+        if(result.getResultCode()==Activity.RESULT_OK)call.resolve();
+        else call.reject("Autenticação cancelada.","CANCELLED");
+    }
+    @PluginMethod public void writeManagedFile(PluginCall call){
+        String id=call.getString("propertyId",""),category=call.getString("category",""),name=call.getString("name",""),mime=call.getString("mime",""),data=call.getString("base64",""),root=prefs().getString("root","");
+        boolean backup=category.equals("Backups");
+        if(root.isEmpty()||(!backup&&!category.equals("Documentos")&&!category.equals("Propostas"))||(!backup&&!id.matches("[A-Za-z0-9-]{1,100}"))||!name.matches("[A-Za-z0-9._-]{1,150}")||name.equals(".")||name.equals("..")||!(backup?mime.equals("application/json"):mime.equals("application/pdf")||mime.equals("image/jpeg")||mime.equals("image/png")||mime.equals("image/webp"))||data.length()>(backup?50*1024*1024:15*1024*1024)){call.reject("Arquivo ou destino inválido.");return;}
+        new Thread(()->{
+            try {
+                byte[] bytes=Base64.decode(data,Base64.DEFAULT);
+                if(bytes.length>(backup?35*1024*1024:10*1024*1024))throw new IllegalArgumentException("Arquivo acima do limite.");
+                Uri tree=Uri.parse(root),parent=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));
+                if(!backup)parent=findFolder(tree,parent,"IMOVEL-"+id);
+                Uri folder=findFolder(tree,parent,category);
+                Uri dest=DocumentsContract.createDocument(getContext().getContentResolver(),folder,mime,name);
+                if(dest==null)throw new IllegalStateException("Destino não permite gravar arquivos.");
+                try(OutputStream stream=getContext().getContentResolver().openOutputStream(dest)){if(stream==null)throw new IllegalStateException("Não foi possível abrir o arquivo.");stream.write(bytes);}
+                JSObject out=new JSObject();out.put("folder",DocumentsContract.getDocumentId(folder));out.put("name",name);call.resolve(out);
+            }catch(Exception e){call.reject("Falha na gravação: "+e.getMessage());}
         }).start();
     }
 }
