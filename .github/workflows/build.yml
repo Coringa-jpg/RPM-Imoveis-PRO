@@ -38,10 +38,11 @@ jobs:
       - name: Integrar seletor de fotos e versão Android
         run: |
           cp native/*.java android/app/src/main/java/br/com/rpm/imoveispro/
-          sed -i -E 's/versionCode [0-9]+/versionCode 4/; s/versionName "[^"]+"/versionName "2.0.0"/' android/app/build.gradle
+          sed -i -E 's/versionCode [0-9]+/versionCode 5/; s/versionName "[^"]+"/versionName "2.1.0"/' android/app/build.gradle
       - run: npx capacitor-assets generate --android
       - run: npx cap sync android
       - run: node -e "const h=require('fs').readFileSync('www/index.html','utf8'); new Function(h.split('<script>').pop().split('</script>')[0]);"
+      - run: node tests/radar.test.js
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk RPM-Imoveis-PRO.apk
       - uses: actions/upload-artifact@v4
@@ -52,10 +53,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v2.0.0 >/dev/null 2>&1; then
-            gh release upload v2.0.0 RPM-Imoveis-PRO.apk --clobber
+          if gh release view v2.1.0 >/dev/null 2>&1; then
+            gh release upload v2.1.0 RPM-Imoveis-PRO.apk --clobber
           else
-            gh release create v2.0.0 RPM-Imoveis-PRO.apk --target "$GITHUB_SHA" --title "RPM Imóveis PRO 2.0" --notes "Versão 2.0: novo painel, mapa, cadastro guiado, combinações de clientes, documentos e segurança. APK de teste (debug). Faça backup antes de atualizar."
+            gh release create v2.1.0 RPM-Imoveis-PRO.apk --target "$GITHUB_SHA" --title "RPM Imóveis PRO 2.1" --notes "Versão 2.1: Radar de Captação, atalhos Google Maps e portais, oportunidades manuais, contatos, rotas, Street View, filtros e pinos de captação. APK de teste (debug). Faça backup antes de atualizar."
           fi
   site:
     runs-on: ubuntu-latest
