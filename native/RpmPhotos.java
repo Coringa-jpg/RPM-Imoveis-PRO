@@ -108,4 +108,23 @@ public class RpmPhotos extends Plugin {
             }catch(Exception e){call.reject("Falha na gravação: "+e.getMessage());}
         }).start();
     }
+    @PluginMethod public void openExternal(PluginCall call){
+        String raw=call.getString("url","");
+        try{
+            android.net.Uri uri=android.net.Uri.parse(raw);
+            String scheme=uri.getScheme();
+            Intent intent;
+            if("https".equalsIgnoreCase(scheme)&&uri.getHost()!=null&&uri.getUserInfo()==null){
+                intent=new Intent(Intent.ACTION_VIEW,uri);
+            }else if("tel".equalsIgnoreCase(scheme)&&raw.matches("tel:\\+?[0-9]{10,15}")){
+                intent=new Intent(Intent.ACTION_DIAL,uri);
+            }else{
+                call.reject("Link externo inválido.");return;
+            }
+            getActivity().runOnUiThread(()->{
+                try{getActivity().startActivity(intent);call.resolve();}
+                catch(Exception e){call.reject("Nenhum aplicativo disponível para abrir o link.");}
+            });
+        }catch(Exception e){call.reject("Não foi possível abrir o endereço.");}
+    }
 }
